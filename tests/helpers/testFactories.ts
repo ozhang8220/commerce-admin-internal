@@ -1,18 +1,19 @@
 /**
- * Test data factories for creating realistic test objects.
- * Each factory returns a valid default object that can be overridden.
+ * Test data factories for the warehouse retail domain.
  *
  * Convention: use createXxx() naming. Pass partial overrides as argument.
+ * Each factory returns a valid default object that can be customized.
  */
 
 import {
+  Member,
+  MemberTier,
+  RewardCertificate,
+  PromotionRule,
+  PromotionEvaluationContext,
+  CartLineItem,
   Order,
-  OrderLineItem,
-  DiscountRule,
-  DiscountEvaluationContext,
-  NotificationPayload,
-  NotificationPreference,
-  ShippingEvent,
+  SalesChannel,
 } from '../../src/types';
 
 let idCounter = 0;
@@ -21,117 +22,147 @@ function nextId(prefix: string): string {
   return `${prefix}_${idCounter.toString().padStart(6, '0')}`;
 }
 
-// Reset counter between test runs
 export function resetIdCounter(): void {
   idCounter = 0;
 }
 
-export function createOrder(overrides?: Partial<Order>): Order {
+// ─── Members ─────────────────────────────────────────────────────────
+
+export function createMember(overrides?: Partial<Member>): Member {
   return {
-    id: nextId('ord'),
-    orderNumber: `ORD-${Math.floor(1000 + Math.random() * 9000)}`,
-    status: 'pending',
-    fulfillmentStatus: 'unfulfilled',
-    lineItems: [createLineItem()],
-    shippingEvents: [],
-    subtotal: 49.99,
-    totalDiscount: 0,
-    totalTax: 4.50,
-    totalAmount: 54.49,
-    currency: 'USD',
-    customerEmail: 'customer@example.com',
-    createdAt: '2024-01-15T10:30:00Z',
-    updatedAt: '2024-01-15T10:30:00Z',
+    id: nextId('mbr'),
+    membershipNumber: `WH-${Math.floor(100000 + Math.random() * 900000)}`,
+    tier: 'gold_star',
+    status: 'active',
+    email: 'member@example.com',
+    memberSince: '2022-03-15T00:00:00Z',
+    expiresAt: '2025-03-15T00:00:00Z',
+    rewardBalance: 0,
+    annualSpend: 1250.00,
+    marketingOptIn: true,
     ...overrides,
   };
 }
 
-export function createLineItem(overrides?: Partial<OrderLineItem>): OrderLineItem {
+export function createExecutiveMember(overrides?: Partial<Member>): Member {
+  return createMember({
+    tier: 'executive',
+    rewardBalance: 45.20,
+    annualSpend: 4800.00,
+    ...overrides,
+  });
+}
+
+export function createBusinessMember(overrides?: Partial<Member>): Member {
+  return createMember({
+    tier: 'business',
+    businessName: 'Corner Bakery LLC',
+    annualSpend: 12500.00,
+    ...overrides,
+  });
+}
+
+// ─── Cart Items ──────────────────────────────────────────────────────
+
+export function createCartItem(overrides?: Partial<CartLineItem>): CartLineItem {
   return {
-    id: nextId('li'),
-    productId: nextId('prod'),
-    variantId: nextId('var'),
-    title: 'Classic T-Shirt',
+    id: nextId('item'),
+    sku: `SKU-${Math.floor(10000 + Math.random() * 90000)}`,
+    productName: 'Kirkland Signature Paper Towels (12-pack)',
+    category: 'household',
     quantity: 1,
-    unitPrice: 29.99,
-    currency: 'USD',
-    fulfilledQuantity: 0,
-    requiresShipping: true,
+    unitPrice: 18.99,
+    promoEligible: true,
     ...overrides,
   };
 }
 
-export function createShippingEvent(overrides?: Partial<ShippingEvent>): ShippingEvent {
-  return {
-    timestamp: '2024-01-16T14:00:00Z',
-    status: 'in_transit',
-    location: 'Distribution Center, TX',
-    carrier: 'UPS',
-    trackingNumber: '1Z999AA10123456784',
-    ...overrides,
-  };
-}
+// ─── Promotion Rules ─────────────────────────────────────────────────
 
-export function createDiscountRule(overrides?: Partial<DiscountRule>): DiscountRule {
+export function createPromotionRule(overrides?: Partial<PromotionRule>): PromotionRule {
   return {
-    id: nextId('disc'),
-    code: 'SAVE10',
+    id: nextId('promo'),
+    name: 'Member Savings Event',
     type: 'percentage',
-    scope: 'order',
     value: 10,
     conditions: {},
-    currentUsageCount: 0,
     stackable: false,
+    priority: 10,
+    currentRedemptions: 0,
     startsAt: '2024-01-01T00:00:00Z',
     createdAt: '2024-01-01T00:00:00Z',
     ...overrides,
   };
 }
 
-export function createDiscountContext(
-  overrides?: Partial<DiscountEvaluationContext>
-): DiscountEvaluationContext {
+// ─── Promotion Context ───────────────────────────────────────────────
+
+export function createPromoContext(
+  overrides?: Partial<PromotionEvaluationContext>
+): PromotionEvaluationContext {
   return {
-    subtotal: 100,
+    subtotal: 150.00,
     lineItems: [
-      {
-        id: 'li_1',
-        productId: 'prod_1',
-        collectionSlugs: ['summer-sale'],
-        quantity: 2,
-        unitPrice: 50,
-      },
+      createCartItem({ id: 'item_1', unitPrice: 50.00, quantity: 3 }),
     ],
-    customerEmail: 'customer@example.com',
-    customerOrderCount: 3,
+    member: {
+      id: 'mbr_1',
+      tier: 'gold_star',
+      status: 'active',
+      memberSinceDays: 365,
+    },
+    channel: 'warehouse',
     currentTimestamp: '2024-06-15T12:00:00Z',
     ...overrides,
   };
 }
 
-export function createNotificationPayload(
-  overrides?: Partial<NotificationPayload>
-): NotificationPayload {
+// ─── Reward Certificates ─────────────────────────────────────────────
+
+export function createRewardCertificate(
+  overrides?: Partial<RewardCertificate>
+): RewardCertificate {
   return {
-    recipientId: nextId('user'),
-    recipientEmail: 'merchant@shopdirect.com',
-    recipientPhone: '+1-555-0100',
-    category: 'order_update',
-    channel: 'email',
-    subject: 'Order #1234 has shipped',
-    body: 'Your order is on its way!',
-    priority: 'normal',
+    id: nextId('cert'),
+    memberId: 'mbr_1',
+    amount: 50.00,
+    remainingBalance: 50.00,
+    issuedAt: '2024-01-15T00:00:00Z',
+    expiresAt: '2025-01-15T00:00:00Z',
+    redeemed: false,
     ...overrides,
   };
 }
 
-export function createNotificationPreference(
-  overrides?: Partial<NotificationPreference>
-): NotificationPreference {
+// ─── Orders ──────────────────────────────────────────────────────────
+
+export function createOrder(overrides?: Partial<Order>): Order {
   return {
-    category: 'order_update',
-    channels: ['email', 'in_app'],
-    enabled: true,
+    id: nextId('ord'),
+    orderNumber: `WH-ORD-${Math.floor(10000 + Math.random() * 90000)}`,
+    memberId: 'mbr_1',
+    memberTier: 'gold_star',
+    status: 'pending',
+    fulfillmentMethod: 'warehouse_pickup',
+    lineItems: [
+      {
+        id: 'li_1',
+        sku: 'SKU-12345',
+        productName: 'Kirkland Signature Paper Towels',
+        category: 'household',
+        quantity: 2,
+        unitPrice: 18.99,
+        finalPrice: 18.99,
+      },
+    ],
+    subtotal: 37.98,
+    totalDiscount: 0,
+    promotionsApplied: [],
+    rewardCertificateApplied: 0,
+    taxAmount: 3.23,
+    totalAmount: 41.21,
+    createdAt: '2024-06-15T10:00:00Z',
+    updatedAt: '2024-06-15T10:00:00Z',
     ...overrides,
   };
 }
