@@ -1,74 +1,81 @@
-# Test Coverage Notes
+# Coverage Notes
 
-This document describes the intentional coverage gaps in this repo and the best targets for improving test coverage.
+## Current State
 
-## Current Test Coverage
+Overall coverage is moderate, but unevenly distributed. The most business-critical module — `promotionEngine.ts` — has the largest coverage gaps.
 
-### Files WITH existing tests:
-- **`src/utils/orderStatusParser.ts`** — Has tests, but they only cover happy-path cases. Missing coverage for whitespace handling, provider-prefixed statuses, unknown status fallback, `buildOrderStatusSummary()`, and several edge cases in `deriveFulfillmentStatus`.
-- **`src/services/orderService.ts`** — Has tests, but they're shallow. Only covers `getOrder` (happy path), `updateStatus` (happy path), and `getCustomerOrders`. Missing: error cases, `processExternalStatusUpdate`, `refreshFulfillmentStatus`, `cancelOrder`.
+| Module | Statements | Branches | Notes |
+|--------|-----------|----------|-------|
+| `promotionEngine.ts` | ~69% | ~40% | **Primary coverage gap** — many untested branches |
+| `checkoutPricing.ts` | ~95% | ~94% | Covered via integration-style tests |
+| `membershipEligibility.ts` | ~95% | ~91% | Well-tested — use as style reference |
+| `orderService.ts` | ~95% | ~94% | Good coverage for a supporting service |
+| `priceRounding.ts` | 100% | 100% | Fully covered |
+| `dateWindows.ts` | ~97% | ~95% | Well covered |
 
-### Files with NO tests:
-- **`src/services/discountEngine.ts`** — Zero tests. Complex business logic with many branches.
-- **`src/services/notificationService.ts`** — Zero tests. Involves external API calls, retries, preference checking, quiet hours.
-- **`src/utils/retryWithBackoff.ts`** — Zero tests. Core infrastructure utility.
-- **`src/components/OrderStatusBadge.tsx`** — Zero tests. React component.
-- **`src/hooks/useNotificationPreferences.ts`** — Zero tests. React hook with state management.
-- **`src/utils/featureFlags.ts`** — Zero tests. Config-driven, lower priority.
-- **`src/utils/currency.ts`** — Zero tests. Very simple, lower priority.
+## Best Demo Target: `promotionEngine.ts`
 
----
+This is the highest-value module for targeted test generation. It contains the core pricing logic that determines which promotions apply at checkout.
 
-## Best Demo Targets (High Value)
+### Why it matters
 
-### 1. `src/services/discountEngine.ts` — Pure Business Logic
-**Why it's a great target:** Dense branching logic with percentage, fixed-amount, buy-x-get-y, and free-shipping discount types. Has condition matching (min subtotal, product restrictions, collection slugs, customer email domain, order count). Stacking logic, expiration checks, usage limits. All pure functions — no mocks needed.
+Incorrect promotion evaluation causes either **revenue leakage** (over-discounting) or **member complaints** (missed valid discounts). Both are P0 incidents in a retail operation. This is exactly the kind of module where improving test coverage directly reduces business risk.
 
-**Best tests to write:**
-- `isRuleActive` — expired rules, future start dates, usage limit reached, invalid timestamps
-- `meetsConditions` — each condition type individually and in combination
-- `calculateDiscountAmount` — each discount type, edge cases like discount > subtotal
-- `evaluateDiscounts` — stacking vs non-stacking, rule priority, filtering inactive rules
+### What's tested
 
-### 2. `src/services/notificationService.ts` — Mocks, Retries, Error Handling
-**Why it's a great target:** Requires mocking the API client. Tests retry behavior, preference filtering, quiet hours logic, multi-channel delivery, and validation. Shows the agent can use the existing `mockApiClient` test helper.
+- Basic `isPromotionActive()` — date window validation (active, expired, future)
+- Basic `evaluatePromotions()` — empty results, single matching promotion
 
-**Best tests to write:**
-- `send` — preference checks, channel filtering, quiet hours suppression, successful delivery, failed delivery, retry on transient errors
-- `sendToAllChannels` — fan-out to multiple channels, partial failures
-- `validatePayload` — various invalid payloads
+### What's NOT tested (coverage gaps)
 
-### 3. `tests/services/orderService.test.ts` — Improve Shallow Tests
-**Why it's a great target:** Tests already exist but are too shallow. Shows the agent can identify gaps in *existing* tests and add targeted improvements without rewriting everything.
+These are the high-value areas where new tests would have the most impact:
 
-**Best tests to add:**
-- `getOrder` — order not found throws
-- `updateStatus` — invalid transition throws, `cancelledAt` set on cancellation, audit logger called with correct args
-- `processExternalStatusUpdate` — end-to-end from raw status string to saved order
-- `refreshFulfillmentStatus` — no-op when status unchanged, updates when items fulfilled
-- `cancelOrder` — various non-cancellable states, success case
+1. **`meetsEligibility()`** — completely untested
+   - Member tier restrictions (executive-only, business-only promotions)
+   - Channel restrictions (warehouse-only, online-only)
+   - Minimum subtotal thresholds
+   - Minimum quantity thresholds
+   - Minimum membership tenure requirements
+   - Category exclusions and inclusions
+   - Inactive member rejection
 
----
+2. **`calculateDiscount()`** — completely untested
+   - Percentage discount calculation across line items
+   - Fixed amount discounts
+   - Bulk pricing tier logic (unit price replacement above quantity threshold)
+   - BOGO logic (cheapest qualifying item discounted)
+   - Maximum discount cap enforcement
+   - Discount clamped to qualifying item total
 
-## Lower-Priority Test Targets
+3. **`evaluatePromotions()` edge cases** — untested
+   - Non-stackable promotion exclusivity
+   - Priority ordering (highest priority wins)
+   - Multiple stackable promotions accumulating
+   - Maxed-out redemption limits
+   - Mixed stackable + non-stackable rule sets
 
-### `src/utils/featureFlags.ts`
-Config-driven behavior with limited branching. The rollout percentage hashing is hard to test deterministically. Not a bad target, but less compelling for a demo.
+4. **`applyRewardCertificate()`** — completely untested
+   - Partial application when certificate exceeds remaining total
+   - Zero or negative balance handling
+   - Full balance application
 
-### `src/utils/currency.ts`
-Very thin wrapper around `Intl.NumberFormat`. Testing this feels like testing the platform. Low demo value.
+5. **Item qualification logic** — untested
+   - `promoEligible: false` items excluded
+   - Category exclusion filtering
+   - Category inclusion filtering
+   - SKU restriction filtering
 
----
+## Style References
 
-## Existing Testing Conventions
+When writing new tests, follow the patterns established in:
 
-An AI agent inspecting this repo should be able to observe and follow these patterns:
+- **`tests/services/membershipEligibility.test.ts`** — best example of thorough coverage with clear describe/it structure
+- **`tests/helpers/testFactories.ts`** — factory functions (`createMember()`, `createPromotionRule()`, `createCartItem()`, `createPromoContext()`) for building test data with partial overrides
+- **`tests/fixtures/promotions.ts`** — realistic fixed promotion fixtures (`SUMMER_WAREHOUSE_SALE`, `EXECUTIVE_EXCLUSIVE`, `BULK_PAPER_TOWELS`, `BOGO_SNACKS`, `EXPIRED_PROMO`, etc.)
+- **`tests/fixtures/members.ts`** — member fixtures across tiers and statuses
 
-1. **Test location:** Tests mirror `src/` structure under `tests/` (e.g., `src/services/foo.ts` → `tests/services/foo.test.ts`)
-2. **Test framework:** Vitest with `globals: true` (no explicit imports needed, but existing tests import `describe/it/expect` explicitly)
-3. **Factory functions:** Use `createXxx()` from `tests/helpers/testFactories.ts` for dynamic test data
-4. **Fixtures:** Use named exports from `tests/fixtures/` for stable, known test data
-5. **Mock API client:** Use `createMockApiClient()` from `tests/helpers/mockApiClient.ts` for services that call external APIs
-6. **Mock style:** Vitest's `vi.fn()` for simple mocks; the custom `mockApiClient` for API interactions
-7. **Describe/it nesting:** Group by function name under `describe`, each case as an `it` block
-8. **Naming:** Test files use `.test.ts` suffix; `it` blocks describe expected behavior
+## Lower-Priority Targets
+
+- `priceRounding.ts` — already at 100% coverage
+- `dateWindows.ts` — already well-covered, limited branching
+- `orderService.ts` — supporting service, reasonable coverage exists

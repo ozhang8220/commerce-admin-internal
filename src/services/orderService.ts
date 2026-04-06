@@ -1,22 +1,37 @@
 import { Order, OrderStatus, OrderStatusTransition } from '../types';
-import { parseExternalStatus, deriveFulfillmentStatus, isValidTransition } from '../utils/orderStatusParser';
 
 /**
- * Order service — orchestrates order status management.
- * This is the main coordination layer that other services call into.
+ * Order lifecycle management service.
  *
- * Has existing tests, but they only cover the happy path.
- * Missing: error cases, edge cases around transitions, concurrent updates.
+ * Handles order creation, status transitions, and retrieval.
+ * Works with an injected repository for persistence.
  */
 
 export interface OrderRepository {
   findById(id: string): Promise<Order | null>;
   save(order: Order): Promise<Order>;
-  findByCustomerEmail(email: string): Promise<Order[]>;
+  findByMemberId(memberId: string): Promise<Order[]>;
 }
 
 export interface AuditLogger {
   logTransition(transition: OrderStatusTransition): Promise<void>;
+}
+
+const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['processing', 'cancelled'],
+  processing: ['ready_for_pickup', 'shipped', 'cancelled'],
+  ready_for_pickup: ['delivered', 'cancelled'],
+  shipped: ['delivered'],
+  delivered: ['refunded'],
+  cancelled: ['refunded'],
+  refunded: [],
+};
+
+export function isValidTransition(from: OrderStatus, to: OrderStatus): boolean {
+  if (from === to) return false;
+  const allowed = VALID_TRANSITIONS[from];
+  return allowed ? allowed.includes(to) : false;
 }
 
 export class OrderService {
@@ -25,10 +40,6 @@ export class OrderService {
     private auditLogger: AuditLogger
   ) {}
 
-  /**
-   * Retrieves an order by ID.
-   * Throws if the order doesn't exist.
-   */
   async getOrder(id: string): Promise<Order> {
     const order = await this.repository.findById(id);
     if (!order) {
@@ -37,9 +48,6 @@ export class OrderService {
     return order;
   }
 
-  /**
-   * Updates an order's status, validating the transition and logging it.
-   */
   async updateStatus(
     orderId: string,
     newStatus: OrderStatus,
@@ -73,60 +81,19 @@ export class OrderService {
     return saved;
   }
 
-  /**
-   * Processes a status update from an external fulfillment provider.
-   * Parses the raw status string and applies the transition if valid.
-   */
-  async processExternalStatusUpdate(
-    orderId: string,
-    rawExternalStatus: string
-  ): Promise<Order> {
-    const internalStatus = parseExternalStatus(rawExternalStatus);
-    return this.updateStatus(orderId, internalStatus, `External update: ${rawExternalStatus}`);
-  }
-
-  /**
-   * Recalculates and updates the fulfillment status based on current line items.
-   */
-  async refreshFulfillmentStatus(orderId: string): Promise<Order> {
-    const order = await this.getOrder(orderId);
-
-    const newFulfillmentStatus = deriveFulfillmentStatus(order.lineItems);
-
-    if (newFulfillmentStatus === order.fulfillmentStatus) {
-      return order;
-    }
-
-    const updatedOrder: Order = {
-      ...order,
-      fulfillmentStatus: newFulfillmentStatus,
-      updatedAt: new Date().toISOString(),
-    };
-
-    return this.repository.save(updatedOrder);
-  }
-
-  /**
-   * Returns all orders for a customer, sorted by most recent first.
-   */
-  async getCustomerOrders(email: string): Promise<Order[]> {
-    const orders = await this.repository.findByCustomerEmail(email);
+  async getMemberOrders(memberId: string): Promise<Order[]> {
+    const orders = await this.repository.findByMemberId(memberId);
     return orders.sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
   }
 
-  /**
-   * Cancels an order if it's in a cancellable state.
-   * Returns the cancelled order or throws if cancellation isn't possible.
-   */
   async cancelOrder(orderId: string, reason: string): Promise<Order> {
     const order = await this.getOrder(orderId);
 
-    if (['cancelled', 'refunded', 'delivered'].includes(order.status)) {
-      throw new Error(
-        `Cannot cancel order in ${order.status} status`
-      );
+    const nonCancellable: OrderStatus[] = ['cancelled', 'refunded', 'delivered', 'shipped'];
+    if (nonCancellable.includes(order.status)) {
+      throw new Error(`Cannot cancel order in "${order.status}" status`);
     }
 
     return this.updateStatus(orderId, 'cancelled', reason);

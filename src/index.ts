@@ -1,11 +1,7 @@
-// Commerce Admin Internal — barrel exports
-export { OrderService } from './services/orderService';
-export { NotificationService } from './services/notificationService';
-export { evaluateDiscounts, isRuleActive, meetsConditions } from './services/discountEngine';
-export { parseExternalStatus, deriveFulfillmentStatus, isValidTransition } from './utils/orderStatusParser';
-export { retryWithBackoff, calculateDelay } from './utils/retryWithBackoff';
-export { isFeatureEnabled, loadFlagConfig } from './utils/featureFlags';
-export { formatCurrency, centsToDollars } from './utils/currency';
-export { OrderStatusBadge } from './components/OrderStatusBadge';
-export { useNotificationPreferences } from './hooks/useNotificationPreferences';
+export { evaluatePromotions, isPromotionActive, meetsEligibility, calculateDiscount, applyRewardCertificate } from './services/promotionEngine';
+export { canMemberPurchase, calculateRewardEarnings, qualifiesForUpgrade, getRewardEarningRate, getTierDisplayName } from './services/membershipEligibility';
+export { computeCheckoutPricing } from './services/checkoutPricing';
+export { OrderService, isValidTransition } from './services/orderService';
+export { roundToNearestCent, calculateTax, clampDiscount, sumLineItemTotals } from './utils/priceRounding';
+export { isWithinDateWindow, daysBetween, isExpired } from './utils/dateWindows';
 export * from './types';

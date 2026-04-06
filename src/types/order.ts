@@ -1,65 +1,51 @@
+/**
+ * Order and cart types for the warehouse retail domain.
+ */
+
+import { PromotionApplication } from './promotion';
+import { MemberTier } from './member';
+
 export type OrderStatus =
   | 'pending'
   | 'confirmed'
   | 'processing'
+  | 'ready_for_pickup'
   | 'shipped'
   | 'delivered'
   | 'cancelled'
-  | 'refunded'
-  | 'partially_refunded'
-  | 'on_hold'
-  | 'failed';
+  | 'refunded';
 
-export type FulfillmentStatus =
-  | 'unfulfilled'
-  | 'partially_fulfilled'
-  | 'fulfilled'
-  | 'restocked';
+export type FulfillmentMethod = 'warehouse_pickup' | 'home_delivery' | 'business_delivery';
 
 export interface OrderLineItem {
   id: string;
-  productId: string;
-  variantId: string;
-  title: string;
+  sku: string;
+  productName: string;
+  category: string;
   quantity: number;
   unitPrice: number;
-  currency: string;
-  fulfilledQuantity: number;
-  requiresShipping: boolean;
-}
-
-export interface ShippingEvent {
-  timestamp: string;
-  status: string;
-  location?: string;
-  carrier?: string;
-  trackingNumber?: string;
+  /** Price after promotions applied */
+  finalPrice: number;
 }
 
 export interface Order {
   id: string;
   orderNumber: string;
+  memberId: string;
+  memberTier: MemberTier;
   status: OrderStatus;
-  fulfillmentStatus: FulfillmentStatus;
+  fulfillmentMethod: FulfillmentMethod;
   lineItems: OrderLineItem[];
-  shippingEvents: ShippingEvent[];
   subtotal: number;
   totalDiscount: number;
-  totalTax: number;
+  promotionsApplied: PromotionApplication[];
+  rewardCertificateApplied: number;
+  taxAmount: number;
   totalAmount: number;
-  currency: string;
-  customerEmail: string;
   createdAt: string;
   updatedAt: string;
   cancelledAt?: string;
-  metadata?: Record<string, unknown>;
 }
-
-/**
- * Raw order status string from external fulfillment providers.
- * These come in various formats and need to be normalized.
- */
-export type RawExternalStatus = string;
 
 export interface OrderStatusTransition {
   from: OrderStatus;

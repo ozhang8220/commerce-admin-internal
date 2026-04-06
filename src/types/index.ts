@@ -1,3 +1,3 @@
+export * from './member';
+export * from './promotion';
 export * from './order';
-export * from './discount';
-export * from './notification';
